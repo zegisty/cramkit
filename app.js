@@ -1,4 +1,4 @@
-/* CramKit app — UI wiring, AI enhance, quiz interaction, export.
+/* CramKit app: UI wiring, AI enhance, quiz interaction, export.
  * All study analysis runs locally in the browser via engine.js.
  * AI enhance is optional: free Pollinations text API (no key) by default,
  * or bring-your-own-key against any OpenAI-compatible endpoint.
@@ -37,7 +37,7 @@
   }
   function wordStats(text) {
     var words = (text.match(/\S+/g) || []).length;
-    $('wordCount').textContent = words.toLocaleString() + ' words · ~' +
+    $('wordCount').textContent = words.toLocaleString() + ' words, ~' +
       Math.max(1, Math.round(words / 200)) + ' min read';
   }
 
@@ -49,7 +49,7 @@
   function generate() {
     var text = $('notesInput').value.trim();
     if (text.length < 80) {
-      toast('Paste a bit more material first — at least a paragraph or two.');
+      toast('Paste a bit more material first, at least a paragraph or two.');
       return;
     }
     state.analysis = CramKitEngine.analyze(text);
@@ -61,7 +61,7 @@
     $('aiBadge').className = 'badge offline';
     try { localStorage.setItem('cramkit-notes', text); } catch (e) { /* private mode */ }
     renderAll();
-    toast('Cram sheet + quiz ready — ' + state.analysis.definitions.length +
+    toast('Cram sheet + quiz ready: ' + state.analysis.definitions.length +
       ' definitions, ' + state.analysis.formulas.length + ' formulas found.');
     switchTab('sheet');
   }
@@ -84,8 +84,8 @@
 
     var h = el('h2', null, 'Cram Sheet');
     box.appendChild(h);
-    var meta = el('p', 'meta', a.wordCount.toLocaleString() + ' words analysed · ' +
-      a.definitions.length + ' definitions · ' + a.formulas.length + ' formulas · ' +
+    var meta = el('p', 'meta', a.wordCount.toLocaleString() + ' words analysed, ' +
+      a.definitions.length + ' definitions, ' + a.formulas.length + ' formulas, ' +
       (state.aiMode === 'ai' ? 'AI-enhanced' : 'offline engine'));
     box.appendChild(meta);
 
@@ -127,7 +127,7 @@
     // Summary
     if (a.summary.length) {
       sec = el('section');
-      sec.appendChild(el('h3', null, 'Summary — the 5 sentences that matter most'));
+      sec.appendChild(el('h3', null, 'Summary: the 5 sentences that matter most'));
       var ol = el('ol', 'summary');
       a.summary.forEach(function (s) { ol.appendChild(el('li', null, s)); });
       sec.appendChild(ol);
@@ -136,7 +136,7 @@
 
     // Checklist
     sec = el('section');
-    sec.appendChild(el('h3', null, 'Before the exam — check you can…'));
+    sec.appendChild(el('h3', null, 'Before the exam, check you can…'));
     var ul = el('ul', 'checklist');
     a.definitions.slice(0, 6).forEach(function (d) {
       var li = el('li');
@@ -155,7 +155,7 @@
     var box = $('quizView');
     box.innerHTML = '';
     box.appendChild(el('h2', null, 'Practice Quiz'));
-    var score = el('p', 'meta', 'Answer all ' + a.quiz.length + ' questions — click an option to check it instantly.');
+    var score = el('p', 'meta', 'Answer all ' + a.quiz.length + ' questions. Click an option to check it instantly.');
     score.id = 'quizScore';
     box.appendChild(score);
     if (!a.quiz.length) {
@@ -199,7 +199,7 @@
       if (b.textContent === q.answer) b.classList.add('correct');
     });
     var fb = $('fb-' + i);
-    fb.textContent = (correct ? 'Correct. ' : 'Not quite — the answer is "' + q.answer + '". ') + (q.explanation || '');
+    fb.textContent = (correct ? 'Correct. ' : 'Not quite. The answer is "' + q.answer + '". ') + (q.explanation || '');
     fb.className = 'feedback ' + (correct ? 'good' : 'bad');
     updateScore();
   }
@@ -235,9 +235,9 @@
     });
     wrap.appendChild(card);
     var nav = el('div', 'cardnav');
-    var prev = el('button', 'btn secondary', '← Previous');
+    var prev = el('button', 'btn secondary', 'Previous');
     var count = el('span', 'cardcount');
-    var next = el('button', 'btn secondary', 'Next →');
+    var next = el('button', 'btn secondary', 'Next');
     prev.addEventListener('click', function () { stepCard(-1); });
     next.addEventListener('click', function () { stepCard(1); });
     nav.appendChild(prev); nav.appendChild(count); nav.appendChild(next);
@@ -364,25 +364,25 @@
       var json;
       if (state.aiProvider === 'pollinations') {
         json = await enhanceWithPollinations($('notesInput').value);
-        $('aiBadge').textContent = 'AI-enhanced · Pollinations (free, no key)';
+        $('aiBadge').textContent = 'AI-enhanced, Pollinations (free, no key)';
       } else {
         json = await enhanceWithByok($('notesInput').value);
-        $('aiBadge').textContent = 'AI-enhanced · your key';
+        $('aiBadge').textContent = 'AI-enhanced, your key';
       }
       state.aiAnalysis = normaliseAiResult(json, state.analysis);
       state.aiMode = 'ai';
       state.quizAnswers = {};
       $('aiBadge').className = 'badge ai';
       renderAll();
-      toast('AI enhance done — showing the AI version. Switch back to offline anytime.');
+      toast('AI enhance done. Showing the AI version. Switch back to offline anytime.');
     } catch (err) {
       var hint = /402/.test(err.message)
-        ? ' Free tier limit reached (100/day per IP) — try again later or add your own key below.'
+        ? ' Free tier limit reached (100/day per IP). Try again later or add your own key below.'
         : '';
       toast('AI enhance failed (' + err.message + ').' + hint + ' Still showing the offline version.');
     } finally {
       btn.disabled = false;
-      btn.textContent = '✨ AI enhance';
+      btn.textContent = 'AI enhance';
     }
   }
 
