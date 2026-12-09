@@ -50,9 +50,27 @@
     return s.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
   }
 
+  /* ---- LaTeX stripping (for keyword extraction only) ----
+   * Concept chips must be real topic words, never LaTeX command names
+   * ("frac", "pmatrix", "end", "det", "int", ...). Math spans are
+   * removed entirely before tokenising; formulas are extracted
+   * separately from the raw text and are untouched by this.
+   */
+  function stripMath(text) {
+    var s = text || '';
+    s = s.replace(/\$\$[\s\S]*?\$\$/g, ' ');        // display $$...$$
+    s = s.replace(/\\\[[\s\S]*?\\\]/g, ' ');        // display \[...\]
+    s = s.replace(/\\\([\s\S]*?\\\)/g, ' ');        // inline \(...\)
+    s = s.replace(/\$[^$\n]{1,200}\$/g, ' ');       // inline $...$
+    s = s.replace(/\\(begin|end)\{[^}]*\}/g, ' ');  // \begin{pmatrix} / \end{...}
+    s = s.replace(/\\[a-zA-Z]+/g, ' ');             // stray \frac \sum \int ...
+    return s;
+  }
+
   /* ---- keyword / concept extraction ---- */
   function extractKeywords(text, topN) {
     topN = topN || 14;
+    text = stripMath(text);
     var counts = {};
     var phrases = {};
     var sentences = splitSentences(text);
@@ -237,6 +255,7 @@
         if (others.length < 3) return;
         questions.push({
           type: 'mcq-describe',
+          term: d.term,
           question: 'Which of the following best describes "' + d.term + '"?',
           options: shuffle([shortDef(d.definition)].concat(others.map(function (o) { return shortDef(o); }))),
           answer: shortDef(d.definition),
@@ -248,6 +267,7 @@
         if (otherTerms.length < 3) return;
         questions.push({
           type: 'mcq-term',
+          term: d.term,
           question: 'Which term is defined as: "' + shortDef(d.definition, 180) + '"?',
           options: shuffle([d.term].concat(otherTerms)),
           answer: d.term,
@@ -270,6 +290,7 @@
       var blanked = s.replace(new RegExp(hit.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '_____');
       questions.push({
         type: 'fill-blank',
+        term: hit.term,
         question: 'Fill in the blank: ' + blanked,
         options: shuffle([hit.term].concat(opts)),
         answer: hit.term,
@@ -293,6 +314,7 @@
       }
       questions.push({
         type: 'true-false',
+        term: d.term,
         question: 'True or false: ' + statement,
         options: ['True', 'False'],
         answer: isTrue ? 'True' : 'False',
@@ -321,7 +343,7 @@
       return { term: k.term, count: k.count, example: ex };
     });
     return {
-      wordCount: wordsOf(text).length,
+      wordCount: wordsOf(stripMath(text)).length,
       sentenceCount: sentences.length,
       keywords: keywords,
       concepts: concepts,
@@ -334,6 +356,7 @@
 
   return {
     cleanText: cleanText,
+    stripMath: stripMath,
     splitSentences: splitSentences,
     extractKeywords: extractKeywords,
     extractDefinitions: extractDefinitions,
