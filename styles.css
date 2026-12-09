@@ -1,12 +1,14 @@
 /* CramKit · unslop by @heydamir (CC BY 4.0) · hallmark gates applied
    Direction: studious, exact, a little warm.
    World: ruled notebook paper, pencil, highlighter, index cards.
-   Moments: the cram sheet as a notebook page; flashcards as index cards.
+   Moments: the cram sheet as a notebook page; flashcards as index cards;
+   the empty state shows a real sample sheet, so the product is visible
+   before any notes are pasted.
    Signature: the red margin rule — one thin red line down the left of the
    sheet and the card, used nowhere else.
-   Pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, the sheet could still
-   read as any notes app; the margin rule and the index-card flashcards
-   carry the specificity. */
+   Second pass (full /unslop run, real screenshots): polish mode — the
+   empty-state void, toast overlapping content, quiz feedback repeating
+   the answer, two confusing version buttons, mobile tab wrap. */
 
 :root {
   /* One warm paper ramp, tinted toward ink and paper. No pure white, no
@@ -74,10 +76,14 @@ h1 {
 .layout {
   display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
   gap: 24px; padding: 24px 32px; max-width: 1240px; margin: 0 auto;
+  align-items: start;
 }
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); padding: 20px 16px; }
   .topbar { padding: 16px 16px 12px; }
+  .tab { padding: 8px; font-size: 13px; }
+  pre.formula { white-space: pre-wrap; word-break: break-word; }
+  .toast { left: 16px; bottom: 16px; }
 }
 .panel {
   background: var(--paper-raised); border: 1px solid var(--line);
@@ -141,20 +147,31 @@ textarea:focus { outline: 2px solid var(--ink); outline-offset: 1px; border-colo
   outline: 2px solid var(--ink); outline-offset: 1px;
 }
 
-/* ---------- empty state ---------- */
-.empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+/* ---------- empty state: a real sample sheet, not a void ---------- */
+.empty { padding: 32px 16px; text-align: center; color: var(--muted); }
 .empty .big {
   font-family: var(--font-display); font-size: 20px; font-weight: 600;
   color: var(--ink); margin: 0 0 8px;
 }
 .empty p { margin: 0 auto 8px; max-width: 56ch; }
+.sheet-preview {
+  border-left: 2px solid var(--rule);
+  padding-left: 20px; margin: 24px auto 8px; max-width: 560px; text-align: left;
+}
+.sheet-preview h2 {
+  font-family: var(--font-display); font-size: 22px; font-weight: 600;
+  margin: 0 0 4px; line-height: 1.25; color: var(--ink);
+}
+.sheet-preview > .meta { margin: 0 0 8px; }
+.sheet-preview .chips { margin-bottom: 16px; }
+.sheet-preview .formula { margin-bottom: 0; }
 
 /* ---------- tabs: underlines, not pills ---------- */
 .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
 .tab {
   background: transparent; color: var(--muted); border: 0;
   border-bottom: 2px solid transparent; border-radius: 0;
-  padding: 8px 12px; margin-bottom: -1px;
+  padding: 8px 12px; margin-bottom: -1px; white-space: nowrap;
   font-weight: 600; font-size: 14px; font-family: var(--font-body); cursor: pointer;
   transition: color .15s var(--ease), border-color .15s var(--ease);
 }
@@ -191,7 +208,8 @@ pre.formula {
 }
 ol.summary li, ul.checklist li { margin-bottom: 8px; }
 ul.checklist { list-style: none; padding: 0; }
-ul.checklist li input { margin-right: 8px; accent-color: var(--ink); }
+ul.checklist li { display: flex; gap: 8px; align-items: baseline; }
+ul.checklist li input { margin-right: 0; flex: none; accent-color: var(--ink); }
 
 /* ---------- quiz: questions separated by hairlines, not cards in cards ---------- */
 .qcard {
@@ -253,14 +271,14 @@ ul.checklist li input { margin-right: 8px; accent-color: var(--ink); }
   border-top: 1px solid var(--line); padding-top: 16px;
 }
 .toast {
-  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(8px);
+  position: fixed; left: 24px; bottom: 24px; transform: translateY(8px);
   background: var(--paper-raised); border: 1px solid var(--line-strong); color: var(--ink);
   padding: 10px 16px; border-radius: 8px; opacity: 0; pointer-events: none;
   transition: opacity .2s var(--ease), transform .2s var(--ease);
   font-size: 14px; max-width: 90vw; z-index: 50;
   box-shadow: 0 2px 8px rgba(38, 34, 26, .12);
 }
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.show { opacity: 1; transform: translateY(0); }
 
 @media print {
   .topbar, .input-panel, .tabs, #exportBar, .foot, .toast { display: none !important; }

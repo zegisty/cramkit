@@ -76,6 +76,18 @@
     $('exportBar').style.display = 'flex';
     $('emptyState').style.display = 'none';
     $('results').style.display = 'block';
+    syncVersionButtons();
+  }
+
+  /* Only the version switch that makes sense right now is shown:
+     "Back to offline version" only in AI mode, "Show AI version" only
+     when an AI version already exists. The main "AI enhance" button
+     is what creates the AI version the first time. */
+  function syncVersionButtons() {
+    var hasAi = !!state.aiAnalysis;
+    $('offlineBtn').style.display = state.aiMode === 'ai' ? '' : 'none';
+    $('aiToggle').style.display = (state.aiMode === 'offline' && hasAi) ? '' : 'none';
+    if (state.aiMode === 'offline' && hasAi) $('aiToggle').textContent = 'Show AI version';
   }
 
   function renderSheet(a) {
@@ -199,7 +211,8 @@
       if (b.textContent === q.answer) b.classList.add('correct');
     });
     var fb = $('fb-' + i);
-    fb.textContent = (correct ? 'Correct. ' : 'Not quite. The answer is "' + q.answer + '". ') + (q.explanation || '');
+    var expl = (q.explanation || '').replace(/^Correct\s*[—–-]\s*/i, '');
+    fb.textContent = ((correct ? 'Correct. ' : 'Not quite. ') + expl).replace(/\s+$/, '');
     fb.className = 'feedback ' + (correct ? 'good' : 'bad');
     updateScore();
   }
@@ -462,6 +475,14 @@
     $('aiToggle').addEventListener('click', function () {
       if (state.aiMode === 'ai') {
         $('offlineBtn').click();
+      } else if (state.aiAnalysis) {
+        // An AI version already exists: switch to it without re-fetching.
+        state.aiMode = 'ai';
+        state.quizAnswers = {};
+        $('aiBadge').textContent = state.aiProvider === 'byok'
+          ? 'AI-enhanced, your key' : 'AI-enhanced, Pollinations (free, no key)';
+        $('aiBadge').className = 'badge ai';
+        renderAll();
       } else {
         enhance();
       }
