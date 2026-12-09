@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CramKit — Turn course notes into a cram sheet &amp; quiz</title>
+<meta name="description" content="Paste your course material and get a structured cram sheet (key concepts, definitions, formulas) plus a practice quiz and flashcards. Runs entirely in your browser; AI enhance is optional.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">📚</span>
+    <div>
+      <h1>CramKit</h1>
+      <p class="tagline">Paste notes. Get a cram sheet, a quiz, and flashcards.</p>
+    </div>
+  </div>
+  <span id="aiBadge" class="badge offline">Offline engine</span>
+</header>
+
+<main class="layout">
+  <section class="panel input-panel">
+    <h2>Your course material</h2>
+    <textarea id="notesInput" rows="16" placeholder="Paste your lecture notes, textbook chapter, or revision notes here…
+
+Tip: definitions written as “Photosynthesis is the process by which…” and formulas with = work best."></textarea>
+    <p id="wordCount" class="meta">0 words</p>
+
+    <div class="row">
+      <button id="generateBtn" class="btn primary">Generate cram sheet + quiz</button>
+      <button id="enhanceBtn" class="btn">✨ AI enhance</button>
+    </div>
+
+    <div class="row small">
+      <button id="sampleCalc" class="btn ghost">Try sample: Calculus (ε-δ)</button>
+      <button id="sampleBio" class="btn ghost">Try sample: Photosynthesis</button>
+    </div>
+
+    <div class="row small">
+      <label class="filebtn">Upload .txt / .md
+        <input type="file" id="fileInput" accept=".txt,.md,text/plain,text/markdown" hidden>
+      </label>
+      <button id="clearBtn" class="btn ghost">Clear</button>
+    </div>
+
+    <details class="ai-settings">
+      <summary>AI enhance settings</summary>
+      <label>Provider
+        <select id="providerSelect">
+          <option value="pollinations">Pollinations — free, no key needed</option>
+          <option value="byok">Bring your own key (OpenAI-compatible)</option>
+        </select>
+      </label>
+      <div id="byokFields" style="display:none">
+        <label>API key
+          <input type="password" id="byokKey" placeholder="sk-…" autocomplete="off">
+        </label>
+        <label>Base URL
+          <input type="text" id="byokBase" value="https://api.openai.com/v1">
+        </label>
+        <label>Model
+          <input type="text" id="byokModel" value="gpt-4o-mini">
+        </label>
+        <p class="meta">Your key stays in this browser (localStorage) and is sent only to the base URL above. Works with OpenAI, Groq, DeepSeek, OpenRouter and other OpenAI-compatible APIs.</p>
+      </div>
+      <p class="meta">AI enhance is optional. The offline engine below always works with no key and no network — it extracts concepts, definitions and formulas from your text and builds the quiz from them.</p>
+    </details>
+  </section>
+
+  <section class="panel output-panel">
+    <div id="emptyState" class="empty">
+      <p class="big">Your cram sheet will appear here.</p>
+      <p>Paste some notes and hit <strong>Generate</strong> — or try a sample on the left. Everything runs in your browser; nothing you paste leaves your device unless you turn on AI enhance.</p>
+    </div>
+
+    <div id="results" style="display:none">
+      <div class="tabs">
+        <button id="tab-sheet" class="tab active">Cram Sheet</button>
+        <button id="tab-quiz" class="tab">Practice Quiz</button>
+        <button id="tab-cards" class="tab">Flashcards</button>
+      </div>
+
+      <div id="exportBar" class="row" style="display:none">
+        <button id="downloadBtn" class="btn small">Download .md</button>
+        <button id="copyBtn" class="btn small">Copy</button>
+        <button id="printBtn" class="btn small">Print</button>
+        <button id="offlineBtn" class="btn small ghost">Back to offline version</button>
+        <button id="aiToggle" class="btn small ghost">Toggle AI version</button>
+      </div>
+
+      <div id="sheetView"></div>
+      <div id="quizView" style="display:none"></div>
+      <div id="cardsView" style="display:none"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>CramKit — built for GenHacks 2026 &amp; MACHINE AGE 2027 by altrixot. Offline engine: custom extraction (keywords, definitions, formulas) + generated quizzes, no server, no tracking. AI enhance uses the Pollinations free text API (no key) or your own OpenAI-compatible key.</p>
+</footer>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script src="engine.js"></script>
+<script src="samples.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
