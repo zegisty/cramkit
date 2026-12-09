@@ -1,125 +1,206 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-type="software" data-buttons="pill" data-radius="soft" data-motion>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CramKit: turn course notes into a cram sheet and quiz</title>
-<meta name="description" content="Paste your course material and get a structured cram sheet (key concepts, definitions, formulas) plus a practice quiz and flashcards. Runs entirely in your browser; AI enhance is optional.">
+<title>CramKit: Turn notes into a cram sheet</title>
+<meta name="description" content="Paste your course material and get a one-page cram sheet, an 8-question quiz and flashcards. Runs entirely in your browser; AI enhance is optional.">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="#0d0c0a">
+<meta property="og:title" content="CramKit: Turn notes into a cram sheet">
+<meta property="og:description" content="Paste your course material and get a one-page cram sheet, an 8-question quiz and flashcards. Runs entirely in your browser; AI enhance is optional.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='6' fill='%230d0c0a'/%3E%3Crect x='5' y='5' width='16' height='3' rx='1' fill='%23f2d500'/%3E%3Crect x='5' y='11' width='16' height='3' rx='1' fill='%23f2d500'/%3E%3Crect x='5' y='17' width='16' height='3' rx='1' fill='%23f2d500'/%3E%3C/svg%3E">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/line-carries-colour/moment.js">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/dm-mono-400.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <svg class="mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="4" width="24" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><line x1="7" y1="11" x2="21" y2="11" stroke="currentColor" stroke-width="2"/><line x1="7" y1="16" x2="17" y2="16" stroke="currentColor" stroke-width="2"/></svg>
-    <div>
-      <h1>CramKit</h1>
-      <p class="tagline">Paste notes. Get a cram sheet, a quiz, and flashcards.</p>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav__inner">
+    <a class="wordmark" href="#top" aria-label="CramKit, back to top">
+      <svg class="mark mark--stack" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="3" width="20" height="4" rx="1" fill="currentColor"/><rect x="3" y="10" width="20" height="4" rx="1" fill="currentColor"/><rect x="3" y="17" width="20" height="4" rx="1" fill="currentColor"/></svg>
+      <span>CramKit</span>
+    </a>
+    <nav class="nav__words" aria-label="On this page">
+      <a href="#input">Paste notes</a>
+      <a href="#results">Results</a>
+      <a href="#shortcuts">Shortcuts</a>
+    </nav>
+    <div class="nav__right">
+      <span id="aiBadge" class="badge offline" role="status">Offline engine</span>
+      <button id="navGenerateBtn" class="btn btn--primary" type="button">Generate cram sheet</button>
     </div>
   </div>
-  <span id="aiBadge" class="badge offline" role="status">Offline engine</span>
 </header>
 
-<main class="layout">
-  <section class="panel input-panel">
-    <h2>Your course material</h2>
-    <textarea id="notesInput" rows="16" placeholder="Paste your lecture notes, textbook chapter, or revision notes here…
+<main id="main">
+  <section class="hero hero--centred" data-enter aria-labelledby="hero-h" id="top">
+    <div class="wrap hero__inner">
+      <div class="hero-text">
+        <p class="pill">Offline engine, no account, no key</p>
+        <h1 id="hero-h">Turn notes into<br>a cram sheet</h1>
+        <p class="hero__lead">Paste notes and get a cram sheet, an 8-question quiz and flashcards.</p>
+        <div class="btn-row">
+          <button id="generateBtn" class="btn btn--primary" type="button">Generate cram sheet</button>
+        </div>
+      </div>
+      <div class="hero__window" id="input">
+        <div class="panel input-panel">
+          <label class="input-label" for="notesInput">Your course material</label>
+          <textarea id="notesInput" rows="5" placeholder="Paste your lecture notes, textbook chapter, or revision notes here…
 
 Tip: definitions written as “Photosynthesis is the process by which…” and formulas with = work best."></textarea>
-    <p id="wordCount" class="meta">0 words</p>
-
-    <div class="row">
-      <button id="generateBtn" class="btn primary">Generate cram sheet + quiz</button>
-      <button id="enhanceBtn" class="btn">AI enhance</button>
-    </div>
-
-    <div class="row small">
-      <button id="sampleCalc" class="btn ghost">Try sample: Calculus (ε-δ)</button>
-      <button id="sampleBio" class="btn ghost">Try sample: Photosynthesis</button>
-    </div>
-
-    <div class="row small">
-      <label class="filebtn">Upload .txt / .md
-        <input type="file" id="fileInput" accept=".txt,.md,text/plain,text/markdown" hidden>
-      </label>
-      <button id="clearBtn" class="btn ghost">Clear</button>
-    </div>
-
-    <details class="ai-settings">
-      <summary>AI enhance settings</summary>
-      <label>Provider
-        <select id="providerSelect">
-          <option value="pollinations">Pollinations, free, no key needed</option>
-          <option value="byok">Bring your own key (OpenAI-compatible)</option>
-        </select>
-      </label>
-      <div id="byokFields" style="display:none">
-        <label>API key
-          <input type="password" id="byokKey" placeholder="sk-…" autocomplete="off">
-        </label>
-        <label>Base URL
-          <input type="text" id="byokBase" value="https://api.openai.com/v1">
-        </label>
-        <label>Model
-          <input type="text" id="byokModel" value="gpt-4o-mini">
-        </label>
-        <p class="meta">Your key stays in this browser (localStorage) and is sent only to the base URL above. Works with OpenAI, Groq, DeepSeek, OpenRouter and other OpenAI-compatible APIs.</p>
+          <p id="wordCount" class="meta">0 words</p>
+          <div class="row">
+            <button id="enhanceBtn" class="btn btn--secondary" type="button">Enhance with AI</button>
+          </div>
+          <div class="row small">
+            <button id="sampleCalc" class="btn btn--ghost" type="button">Try sample: Calculus (ε-δ)</button>
+            <button id="sampleBio" class="btn btn--ghost" type="button">Try sample: Photosynthesis</button>
+          </div>
+          <div class="row small">
+            <label class="filebtn">Upload .txt / .md
+              <input type="file" id="fileInput" accept=".txt,.md,text/plain,text/markdown" hidden>
+            </label>
+            <button id="clearBtn" class="btn btn--ghost" type="button">Clear notes</button>
+          </div>
+          <details class="ai-settings">
+            <summary>AI enhance settings</summary>
+            <label>Provider
+              <select id="providerSelect">
+                <option value="pollinations">Pollinations, free, no key needed</option>
+                <option value="byok">Bring your own key (OpenAI-compatible)</option>
+              </select>
+            </label>
+            <div id="byokFields" style="display:none">
+              <label>API key
+                <input type="password" id="byokKey" placeholder="sk-…" autocomplete="off" spellcheck="false">
+              </label>
+              <label>Base URL
+                <input type="text" id="byokBase" value="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+              </label>
+              <label>Model
+                <input type="text" id="byokModel" value="gpt-4o-mini" autocomplete="off" spellcheck="false">
+              </label>
+              <p class="meta">Your key stays in this browser (localStorage) and is sent only to the base URL above. Works with OpenAI, Groq, DeepSeek, OpenRouter and other OpenAI-compatible APIs.</p>
+            </div>
+            <p class="meta">AI enhance is optional. The offline engine below always works with no key and no network. It extracts concepts, definitions and formulas from your text and builds the quiz from them.</p>
+          </details>
+        </div>
       </div>
-      <p class="meta">AI enhance is optional. The offline engine below always works with no key and no network. It extracts concepts, definitions and formulas from your text and builds the quiz from them.</p>
-    </details>
+    </div>
   </section>
 
-  <section class="panel output-panel">
-    <div id="emptyState" class="empty">
-      <p class="big">Nothing here yet.</p>
-      <p>Paste your notes on the left and press Generate, or open a sample. Nothing leaves this browser unless you turn on AI enhance.</p>
-      <div class="sheet-preview">
-        <p class="meta">Sample sheet, from the Calculus (ε-δ) notes</p>
-        <h2>Cram Sheet</h2>
-        <div class="chips">
-          <span class="chip">limit</span>
-          <span class="chip">value</span>
-          <span class="chip">point</span>
+  <section class="section results" id="results" data-moment="line-carries-colour" data-moment-opts='{"from": "base"}' aria-labelledby="results-h">
+    <div class="wrap">
+      <h2 id="results-h" class="visually-hidden">Results</h2>
+      <div id="emptyState" class="empty">
+        <h2 class="big">No cram sheet yet.</h2>
+        <p>Paste your notes above and press Generate, or open a sample. Nothing leaves this browser unless you turn on AI enhance.</p>
+        <div class="sheet-preview">
+          <h3>Cram Sheet</h3>
+          <p class="meta">From the Calculus (ε-δ) notes</p>
+          <div class="chips">
+            <span class="chip">limit</span>
+            <span class="chip">value</span>
+            <span class="chip">point</span>
+          </div>
+          <dl class="defs">
+            <dt>Limit</dt>
+            <dd>the value a function approaches as the input approaches some number.</dd>
+            <dt>Epsilon-delta Definition</dt>
+            <dd>lim x→a f(x) = L if for every ε &gt; 0 there exists a δ &gt; 0 such that |f(x) − L| &lt; ε whenever 0 &lt; |x − a| &lt; δ.</dd>
+          </dl>
+          <pre class="formula">lim x→a f(x) = L</pre>
         </div>
-        <dl class="defs">
-          <dt>Limit</dt>
-          <dd>the value a function approaches as the input approaches some number.</dd>
-          <dt>Epsilon-delta Definition</dt>
-          <dd>lim x→a f(x) = L if for every ε &gt; 0 there exists a δ &gt; 0 such that |f(x) − L| &lt; ε whenever 0 &lt; |x − a| &lt; δ.</dd>
-        </dl>
-        <pre class="formula">lim x→a f(x) = L</pre>
-      </div>
-    </div>
-
-    <div id="results" style="display:none">
-      <div class="tabs">
-        <button id="tab-sheet" class="tab active">Cram Sheet</button>
-        <button id="tab-quiz" class="tab">Practice Quiz</button>
-        <button id="tab-cards" class="tab">Flashcards</button>
       </div>
 
-      <div id="exportBar" class="row" style="display:none">
-        <button id="downloadBtn" class="btn small">Download .md</button>
-        <button id="copyBtn" class="btn small">Copy</button>
-        <button id="printBtn" class="btn small">Print</button>
-        <button id="offlineBtn" class="btn small ghost">Back to offline version</button>
-        <button id="aiToggle" class="btn small ghost">Toggle AI version</button>
-      </div>
+      <div id="resultsBody" style="display:none">
+        <div class="tabs" role="tablist" aria-label="Study views">
+          <button id="tab-sheet" class="tab" role="tab" aria-selected="true" aria-controls="sheetView" type="button">Cram Sheet</button>
+          <button id="tab-quiz" class="tab" role="tab" aria-selected="false" aria-controls="quizView" type="button">Practice Quiz</button>
+          <button id="tab-cards" class="tab" role="tab" aria-selected="false" aria-controls="cardsView" type="button">Flashcards</button>
+        </div>
 
-      <div id="sheetView"></div>
-      <div id="quizView" style="display:none"></div>
-      <div id="cardsView" style="display:none"></div>
+        <div id="exportBar" class="row" style="display:none">
+          <button id="downloadBtn" class="btn btn--secondary btn--sm" type="button">Download .md</button>
+          <button id="copyBtn" class="btn btn--secondary btn--sm" type="button">Copy</button>
+          <button id="printBtn" class="btn btn--secondary btn--sm" type="button">Print</button>
+          <button id="offlineBtn" class="btn btn--ghost btn--sm" type="button">Back to offline version</button>
+          <button id="aiToggle" class="btn btn--ghost btn--sm" type="button">Toggle AI version</button>
+        </div>
+
+        <div id="sheetView" role="tabpanel" aria-labelledby="tab-sheet"></div>
+        <div id="quizView" role="tabpanel" aria-labelledby="tab-quiz" style="display:none"></div>
+        <div id="cardsView" role="tabpanel" aria-labelledby="tab-cards" style="display:none"></div>
+      </div>
     </div>
   </section>
 </main>
 
-<footer class="foot">
-  <p>CramKit: a GenHacks 2026 entry by altrixot. Your notes stay in this browser. AI enhance is optional and off by default.</p>
+<footer class="closing">
+  <div class="wrap">
+    <div class="foot-main">
+    <div class="close">
+      <h2>Your next cram sheet</h2>
+      <p>Paste the next chapter and generate again.</p>
+      <button id="closeGenerateBtn" class="btn btn--primary" type="button">Generate cram sheet</button>
+    </div>
+    <div class="footer-cols">
+      <div class="footer-col">
+        <p class="footer-brand">CramKit</p>
+        <p>Paste notes. Get a cram sheet, a quiz, and flashcards. Your notes stay in this browser.</p>
+      </div>
+      <div class="footer-col">
+        <p class="footer-head">On this page</p>
+        <ul>
+          <li><a href="#input">Paste notes</a></li>
+          <li><a href="#results">Results</a></li>
+          <li><a href="#shortcuts">Shortcuts</a></li>
+        </ul>
+      </div>
+      <div class="footer-col" id="shortcuts">
+        <p class="footer-head">Shortcuts</p>
+        <ul>
+          <li><span class="key">1</span> <span class="key">2</span> <span class="key">3</span> switch between sheet, quiz and cards</li>
+          <li><span class="key">Space</span> flip the flashcard</li>
+          <li><span class="key">←</span> <span class="key">→</span> move between flashcards</li>
+        </ul>
+      </div>
+    </div>
+    </div>
+    <p class="legal">CramKit, a GenHacks 2026 entry by altrixot. Your notes stay in this browser. AI enhance is optional and off by default.</p>
+  </div>
 </footer>
+
+<nav class="actionbar" aria-label="Main action">
+  <button id="barGenerateBtn" class="btn btn--primary" type="button">Generate cram sheet</button>
+</nav>
 
 <div id="toast" class="toast" role="status"></div>
 
 <script src="engine.js"></script>
 <script src="samples.js"></script>
 <script src="app.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/moments/moments.js"></script>
+<script type="module">
+import { mountAll, unmountAll } from './assets/moments/moments.js';
+window.__cramkitRemountMoment = function () {
+  var host = document.querySelector('[data-moment]');
+  if (!host) return;
+  try { unmountAll(document); mountAll(document); } catch (e) { /* moment stays as written */ }
+};
+</script>
 </body>
 </html>

@@ -33,7 +33,31 @@
     var t = $('toast');
     t.textContent = msg;
     t.classList.add('show');
-    setTimeout(function () { t.classList.remove('show'); }, 3200);
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(function () { t.classList.remove('show'); }, 5000);
+  }
+
+  function reducedMotion() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /* The dealt moment (line-carries-colour) collects its blocks once at mount,
+     so re-mount it whenever the sheet's DOM changes or a tab switches. */
+  function remountMoment() {
+    if (typeof window.__cramkitRemountMoment === 'function') {
+      try { window.__cramkitRemountMoment(); } catch (e) { /* decorative only */ }
+    }
+  }
+
+  /* A chapter heading with its mono numeral: the sheet reads in order, 01–05. */
+  function chH3(num, text) {
+    var h = document.createElement('h3');
+    var n = document.createElement('span');
+    n.className = 'ch-num';
+    n.textContent = num;
+    h.appendChild(n);
+    h.appendChild(document.createTextNode(text));
+    return h;
   }
   function wordStats(text) {
     var words = (text.match(/\S+/g) || []).length;
@@ -64,6 +88,8 @@
     toast('Cram sheet + quiz ready: ' + state.analysis.definitions.length +
       ' definitions, ' + state.analysis.formulas.length + ' formulas found.');
     switchTab('sheet');
+    remountMoment();
+    $('results').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
   }
 
   /* ---------- rendering ---------- */
@@ -75,8 +101,9 @@
     renderCards(a);
     $('exportBar').style.display = 'flex';
     $('emptyState').style.display = 'none';
-    $('results').style.display = 'block';
+    $('resultsBody').style.display = 'block';
     syncVersionButtons();
+    remountMoment();
   }
 
   /* Only the version switch that makes sense right now is shown:
@@ -103,7 +130,7 @@
 
     // Key concepts
     var sec = el('section');
-    sec.appendChild(el('h3', null, 'Key concepts'));
+    sec.appendChild(chH3('01', 'Key concepts'));
     var chips = el('div', 'chips');
     a.concepts.forEach(function (c) {
       var chip = el('span', 'chip', c.term);
@@ -116,7 +143,7 @@
     // Definitions
     if (a.definitions.length) {
       sec = el('section');
-      sec.appendChild(el('h3', null, 'Definitions'));
+      sec.appendChild(chH3('02', 'Definitions'));
       var dl = el('dl', 'defs');
       a.definitions.forEach(function (d) {
         dl.appendChild(el('dt', null, d.term));
@@ -129,7 +156,7 @@
     // Formulas
     if (a.formulas.length) {
       sec = el('section');
-      sec.appendChild(el('h3', null, 'Formulas'));
+      sec.appendChild(chH3('03', 'Formulas'));
       a.formulas.forEach(function (f) {
         sec.appendChild(el('pre', 'formula', f.formula));
       });
@@ -139,7 +166,7 @@
     // Summary
     if (a.summary.length) {
       sec = el('section');
-      sec.appendChild(el('h3', null, 'Summary: the 5 sentences that matter most'));
+      sec.appendChild(chH3('04', 'Summary: the 5 sentences that matter most'));
       var ol = el('ol', 'summary');
       a.summary.forEach(function (s) { ol.appendChild(el('li', null, s)); });
       sec.appendChild(ol);
@@ -148,14 +175,16 @@
 
     // Checklist
     sec = el('section');
-    sec.appendChild(el('h3', null, 'Before the exam, check you can…'));
+    sec.appendChild(chH3('05', 'Before the exam, check you can…'));
     var ul = el('ul', 'checklist');
     a.definitions.slice(0, 6).forEach(function (d) {
       var li = el('li');
+      var label = document.createElement('label');
       var cb = document.createElement('input');
       cb.type = 'checkbox';
-      li.appendChild(cb);
-      li.appendChild(document.createTextNode(' Define "' + d.term + '" without looking'));
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(' Define \u201c' + d.term + '\u201d without looking'));
+      li.appendChild(label);
       ul.appendChild(li);
     });
     if (!a.definitions.length) ul.appendChild(el('li', null, 'Explain the main idea of these notes in 3 sentences.'));
@@ -169,6 +198,7 @@
     box.appendChild(el('h2', null, 'Practice Quiz'));
     var score = el('p', 'meta', 'Answer all ' + a.quiz.length + ' questions. Click an option to check it instantly.');
     score.id = 'quizScore';
+    score.setAttribute('aria-live', 'polite');
     box.appendChild(score);
     if (!a.quiz.length) {
       box.appendChild(el('p', 'meta', 'Not enough definitions in these notes to build a quiz yet. Try the AI enhance, or paste more material with clear definitions.'));
@@ -189,7 +219,7 @@
       card.appendChild(fb);
       box.appendChild(card);
     });
-    var retry = el('button', 'btn secondary', 'Shuffle & retry');
+    var retry = el('button', 'btn btn--secondary', 'Shuffle & retry');
     retry.addEventListener('click', function () {
       state.analysis.quiz = CramKitEngine.buildQuiz(
         state.analysis.definitions, state.analysis.keywords,
@@ -238,6 +268,8 @@
     }
     var wrap = el('div', 'cardwrap');
     var card = el('div', 'flashcard');
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
     var front = el('div', 'face front');
     var back = el('div', 'face back');
     card.appendChild(front);
@@ -246,11 +278,18 @@
       state.cardFlipped = !state.cardFlipped;
       card.classList.toggle('flipped', state.cardFlipped);
     });
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        state.cardFlipped = !state.cardFlipped;
+        card.classList.toggle('flipped', state.cardFlipped);
+      }
+    });
     wrap.appendChild(card);
     var nav = el('div', 'cardnav');
-    var prev = el('button', 'btn secondary', 'Previous');
+    var prev = el('button', 'btn btn--secondary', 'Previous');
     var count = el('span', 'cardcount');
-    var next = el('button', 'btn secondary', 'Next');
+    var next = el('button', 'btn btn--secondary', 'Next');
     prev.addEventListener('click', function () { stepCard(-1); });
     next.addEventListener('click', function () { stepCard(1); });
     nav.appendChild(prev); nav.appendChild(count); nav.appendChild(next);
@@ -263,6 +302,8 @@
       front.textContent = d.term;
       back.textContent = d.definition;
       count.textContent = (state.cardIndex + 1) + ' / ' + a.definitions.length;
+      card.setAttribute('aria-label', 'Flashcard ' + (state.cardIndex + 1) + ' of ' +
+        a.definitions.length + ': ' + d.term + '. Press Enter or Space to flip.');
       state.cardFlipped = false;
       card.classList.remove('flipped');
     }
@@ -270,6 +311,10 @@
       state.cardIndex = (state.cardIndex + dir + a.definitions.length) % a.definitions.length;
       show();
     }
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); }
+    });
     window.__cramkitStepCard = stepCard;
     show();
   }
@@ -277,12 +322,17 @@
   /* ---------- tabs ---------- */
   function switchTab(name) {
     ['sheet', 'quiz', 'cards'].forEach(function (t) {
-      $('tab-' + t).classList.toggle('active', t === name);
+      var tab = $('tab-' + t);
+      tab.classList.toggle('active', t === name);
+      tab.setAttribute('aria-selected', t === name ? 'true' : 'false');
+      tab.tabIndex = t === name ? 0 : -1;
     });
     // view ids are sheetView/quizView/cardsView
     $('sheetView').style.display = name === 'sheet' ? 'block' : 'none';
     $('quizView').style.display = name === 'quiz' ? 'block' : 'none';
     $('cardsView').style.display = name === 'cards' ? 'block' : 'none';
+    // The moment re-collects blocks for the newly visible panel.
+    remountMoment();
   }
 
   /* ---------- AI enhance ---------- */
@@ -395,7 +445,7 @@
       toast('AI enhance failed (' + err.message + ').' + hint + ' Still showing the offline version.');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'AI enhance';
+      btn.textContent = 'Enhance with AI';
     }
   }
 
@@ -435,6 +485,54 @@
   /* ---------- wire up ---------- */
   document.addEventListener('DOMContentLoaded', function () {
     $('generateBtn').addEventListener('click', generate);
+    function focusInput() {
+      $('input').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      $('notesInput').focus({ preventScroll: true });
+    }
+    ['navGenerateBtn', 'closeGenerateBtn', 'barGenerateBtn'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.addEventListener('click', focusInput);
+    });
+    // Nav marks the section in view (aria-current on the matching link).
+    var navLinks = {};
+    document.querySelectorAll('.nav__words a[href^="#"]').forEach(function (a) {
+      navLinks[a.getAttribute('href').slice(1)] = a;
+    });
+    if ('IntersectionObserver' in window) {
+      var spy = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          Object.keys(navLinks).forEach(function (k) { navLinks[k].removeAttribute('aria-current'); });
+          var link = navLinks[entry.target.id];
+          if (link) link.setAttribute('aria-current', 'true');
+        });
+      }, { rootMargin: '-30% 0px -60% 0px' });
+      ['input', 'results', 'shortcuts'].forEach(function (id) {
+        var sec = $(id);
+        if (sec) spy.observe(sec);
+      });
+    }
+    // Phone bar: up once the hero's button has scrolled away, down while the
+    // close section's button is on screen.
+    var bar = $('actionBar');
+    function syncBar() {
+      if (!bar) return;
+      var heroOff = $('generateBtn').getBoundingClientRect().bottom < 0;
+      var closeBtn = $('closeGenerateBtn').getBoundingClientRect();
+      var closeOnScreen = closeBtn.top < window.innerHeight && closeBtn.bottom > 0;
+      bar.classList.toggle('show', heroOff && !closeOnScreen);
+    }
+    window.addEventListener('scroll', syncBar, { passive: true });
+    window.addEventListener('resize', syncBar);
+    // 1/2/3 switch tabs (never while typing in a field).
+    document.addEventListener('keydown', function (e) {
+      var t = e.target;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (!state.analysis) return;
+      if (e.key === '1') switchTab('sheet');
+      else if (e.key === '2') switchTab('quiz');
+      else if (e.key === '3') switchTab('cards');
+    });
     $('enhanceBtn').addEventListener('click', enhance);
     $('notesInput').addEventListener('input', function () { wordStats(this.value); });
     $('sampleCalc').addEventListener('click', function () { loadSample('calculus'); });
@@ -442,7 +540,7 @@
     $('clearBtn').addEventListener('click', function () {
       $('notesInput').value = '';
       wordStats('');
-      $('results').style.display = 'none';
+      $('resultsBody').style.display = 'none';
       $('emptyState').style.display = 'block';
       state.analysis = null;
     });
@@ -489,6 +587,15 @@
     });
     ['tab-sheet', 'tab-quiz', 'tab-cards'].forEach(function (id) {
       $(id).addEventListener('click', function () { switchTab(id.replace('tab-', '')); });
+      $(id).addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        var order = ['sheet', 'quiz', 'cards'];
+        var i = order.indexOf(id.replace('tab-', ''));
+        var next = order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
+        $('tab-' + next).focus();
+        switchTab(next);
+      });
     });
     $('providerSelect').addEventListener('change', function () {
       state.aiProvider = this.value;
