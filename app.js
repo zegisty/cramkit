@@ -16,8 +16,40 @@
     aiProvider: 'pollinations',
     quizAnswers: {},         // question index -> chosen option
     cardIndex: 0,
-    cardFlipped: false
+    cardFlipped: false,
+    sampleId: null,          // 'calculus' | 'biology' when a sample was loaded
+    deckId: null,            // SRS deck id for the current notes
+    srsStore: null,          // CramKitSRS store (localStorage-backed)
+    review: null,            // current review session { queue, idx, graded, again }
+    retryMode: false,        // quiz is showing the weak-items retry set
+    retryTerms: []           // terms the retry quiz covers
   };
+
+  /* --- SM-2 review / exports / retry / exam plan (GenHacks build) --- */
+  function srs() {
+    if (!state.srsStore) state.srsStore = CramKitSRS.loadStore(window.localStorage);
+    return state.srsStore;
+  }
+  function saveSrs() { CramKitSRS.saveStore(window.localStorage, srs()); }
+  function deckCards() {
+    /* [{ term, state }] for the current deck's definitions. */
+    var a = currentAnalysis();
+    if (!a || !state.deckId) return [];
+    var deck = CramKitSRS.getDeck(srs(), state.deckId);
+    return a.definitions.map(function (d) {
+      return { term: d.term, def: d.definition, state: CramKitSRS.cardState(deck, d.term) };
+    });
+  }
+  function dueCount() { return CramKitSRS.countDue(deckCards(), Date.now()); }
+  function getExamDate() {
+    try { return localStorage.getItem('cramkit-exam-date') || ''; } catch (e) { return ''; }
+  }
+  function setExamDate(iso) {
+    try {
+      if (iso) localStorage.setItem('cramkit-exam-date', iso);
+      else localStorage.removeItem('cramkit-exam-date');
+    } catch (e) { /* private mode */ }
+  }
 
   /* ---------- helpers ---------- */
   function el(tag, cls, text) {
@@ -28,6 +60,21 @@
   }
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  /* Math in text: typeset $...$ / $$...$$ spans (CramKitMath, math.js),
+     falling back to plain escaped text when the module is missing or
+     the LaTeX is invalid — never blank, never a crash. */
+  function mathHtml(text) {
+    if (typeof CramKitMath !== 'undefined' && CramKitMath.renderMathInText) {
+      try { return CramKitMath.renderMathInText(text); } catch (e) { /* fall through */ }
+    }
+    return esc(text);
+  }
+  function mathEl(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    n.innerHTML = mathHtml(text);
+    return n;
   }
   function toast(msg) {
     var t = $('toast');
@@ -76,11 +123,24 @@
       toast('Paste a bit more material first, at least a paragraph or two.');
       return;
     }
+    /* A sample deck only counts as a sample while the text still is the
+       sample — edited notes are a fresh deck with no seeded history. */
+    var sample = state.sampleId && CramKitSamples.find(function (x) { return x.id === state.sampleId; });
+    if (!sample || sample.text !== text) state.sampleId = null;
     state.analysis = CramKitEngine.analyze(text);
     state.aiAnalysis = null;
     state.aiMode = 'offline';
     state.quizAnswers = {};
     state.cardIndex = 0;
+    state.retryMode = false;
+    state.retryTerms = [];
+    state.review = null;
+    /* --- SM-2: identify the deck and seed its review history once. --- */
+    state.deckId = CramKitSRS.deckId(state.sampleId, text);
+    CramKitSRS.ensureSeeded(srs(), state.deckId,
+      state.analysis.definitions.map(function (d) { return d.term; }),
+      !!state.sampleId, Date.now());
+    saveSrs();
     $('aiBadge').textContent = 'Offline engine';
     $('aiBadge').className = 'badge offline';
     try { localStorage.setItem('cramkit-notes', text); } catch (e) { /* private mode */ }
@@ -128,12 +188,23 @@
       (state.aiMode === 'ai' ? 'AI-enhanced' : 'offline engine'));
     box.appendChild(meta);
 
+    /* --- Exam plan: countdown + daily target in the sheet header. --- */
+    var examISO = getExamDate();
+    if (examISO) {
+      var days = CramKitPlan.daysUntil(examISO, new Date());
+      var plan = CramKitPlan.buildPlan({ due: dueCount(), daysLeft: days, today: new Date() });
+      var target = plan ? CramKitPlan.todayTarget(plan) : null;
+      var cd = el('p', 'countdown', CramKitPlan.countdownLabel(days) +
+        (target ? ' · ' + CramKitPlan.targetLabel(target) : ''));
+      box.appendChild(cd);
+    }
+
     // Key concepts
     var sec = el('section');
     sec.appendChild(chH3('01', 'Key concepts'));
     var chips = el('div', 'chips');
     a.concepts.forEach(function (c) {
-      var chip = el('span', 'chip', c.term);
+      var chip = mathEl('span', 'chip', c.term);
       chip.title = c.example || '';
       chips.appendChild(chip);
     });
@@ -146,19 +217,26 @@
       sec.appendChild(chH3('02', 'Definitions'));
       var dl = el('dl', 'defs');
       a.definitions.forEach(function (d) {
-        dl.appendChild(el('dt', null, d.term));
-        dl.appendChild(el('dd', null, d.definition));
+        dl.appendChild(mathEl('dt', null, d.term));
+        dl.appendChild(mathEl('dd', null, d.definition));
       });
       sec.appendChild(dl);
       box.appendChild(sec);
     }
 
-    // Formulas
+    // Formulas — plain formulas stay in <pre>; a formula with $...$
+    // becomes a typeset block (same paper surface, normal wrapping).
     if (a.formulas.length) {
       sec = el('section');
       sec.appendChild(chH3('03', 'Formulas'));
       a.formulas.forEach(function (f) {
-        sec.appendChild(el('pre', 'formula', f.formula));
+        if (typeof CramKitMath !== 'undefined' && CramKitMath.containsMath &&
+            CramKitMath.containsMath(f.formula)) {
+          var fdiv = mathEl('div', 'formula formula--math', f.formula);
+          sec.appendChild(fdiv);
+        } else {
+          sec.appendChild(el('pre', 'formula', f.formula));
+        }
       });
       box.appendChild(sec);
     }
@@ -168,7 +246,7 @@
       sec = el('section');
       sec.appendChild(chH3('04', 'Summary: the 5 sentences that matter most'));
       var ol = el('ol', 'summary');
-      a.summary.forEach(function (s) { ol.appendChild(el('li', null, s)); });
+      a.summary.forEach(function (s) { ol.appendChild(mathEl('li', null, s)); });
       sec.appendChild(ol);
       box.appendChild(sec);
     }
@@ -183,19 +261,59 @@
       var cb = document.createElement('input');
       cb.type = 'checkbox';
       label.appendChild(cb);
-      label.appendChild(document.createTextNode(' Define \u201c' + d.term + '\u201d without looking'));
+      var txt = mathEl('span', null, ' Define \u201c' + d.term + '\u201d without looking');
+      label.appendChild(txt);
       li.appendChild(label);
       ul.appendChild(li);
     });
     if (!a.definitions.length) ul.appendChild(el('li', null, 'Explain the main idea of these notes in 3 sentences.'));
     sec.appendChild(ul);
     box.appendChild(sec);
+
+    /* --- Exam plan: day-by-day checklist spreading due reviews. --- */
+    if (examISO) {
+      var plan2 = CramKitPlan.buildPlan({ due: dueCount(), daysLeft: CramKitPlan.daysUntil(examISO, new Date()), today: new Date() });
+      if (plan2) {
+        sec = el('section');
+        sec.appendChild(chH3('06', 'Your study plan'));
+        var planList = el('ul', 'plan-list');
+        var doneKey = 'cramkit-plan-done';
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem(doneKey) || '{}')[examISO] || {}; } catch (e) { done = {}; }
+        plan2.rows.forEach(function (row, idx) {
+          var li = el('li', 'plan-row' + (row.examDay ? ' plan-row--exam' : ''));
+          var label = document.createElement('label');
+          var cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = !!done[idx];
+          cb.addEventListener('change', function () {
+            var all = {};
+            try { all = JSON.parse(localStorage.getItem(doneKey) || '{}'); } catch (e) { all = {}; }
+            all[examISO] = all[examISO] || {};
+            all[examISO][idx] = cb.checked;
+            try { localStorage.setItem(doneKey, JSON.stringify(all)); } catch (e) { /* private mode */ }
+          });
+          label.appendChild(cb);
+          var txt = document.createElement('span');
+          txt.innerHTML = '<span class="plan-date">' + esc(row.label) + '</span> — ' +
+            (row.examDay ? esc(row.note) :
+              (row.cards === 1 ? '1 due card' : row.cards + ' due cards') +
+              (row.quiz ? ' + 1 quiz' : '') +
+              (row.note ? ' · ' + esc(row.note) : ''));
+          label.appendChild(txt);
+          li.appendChild(label);
+          planList.appendChild(li);
+        });
+        sec.appendChild(planList);
+        box.appendChild(sec);
+      }
+    }
   }
 
   function renderQuiz(a) {
     var box = $('quizView');
     box.innerHTML = '';
-    box.appendChild(el('h2', null, 'Practice Quiz'));
+    box.appendChild(el('h2', null, state.retryMode ? 'Retry: your mistakes' : 'Practice Quiz'));
     var score = el('p', 'meta', 'Answer all ' + a.quiz.length + ' questions. Click an option to check it instantly.');
     score.id = 'quizScore';
     score.setAttribute('aria-live', 'polite');
@@ -206,10 +324,13 @@
     }
     a.quiz.forEach(function (q, i) {
       var card = el('div', 'qcard');
-      card.appendChild(el('p', 'qtext', (i + 1) + '. ' + q.question));
+      card.appendChild(mathEl('p', 'qtext', (i + 1) + '. ' + q.question));
       var opts = el('div', 'opts');
       q.options.forEach(function (opt) {
-        var b = el('button', 'opt', opt);
+        var b = mathEl('button', 'opt', opt);
+        /* The answer is matched on the raw option text, not on the
+           rendered text: typeset math has no $...$ in textContent. */
+        b.setAttribute('data-value', opt);
         b.addEventListener('click', function () { answerQuestion(i, opt, b, card, q); });
         opts.appendChild(b);
       });
@@ -219,8 +340,15 @@
       card.appendChild(fb);
       box.appendChild(card);
     });
+    /* --- Retry my mistakes: adaptive quiz from weak terms only. --- */
+    var retryBox = el('div', 'retry-box');
+    retryBox.id = 'retryBox';
+    box.appendChild(retryBox);
+    renderRetryButton();
     var retry = el('button', 'btn btn--secondary', 'Shuffle & retry');
     retry.addEventListener('click', function () {
+      state.retryMode = false;
+      state.retryTerms = [];
       state.analysis.quiz = CramKitEngine.buildQuiz(
         state.analysis.definitions, state.analysis.keywords,
         CramKitEngine.splitSentences($('notesInput').value), 8);
@@ -228,21 +356,72 @@
       renderQuiz(state.analysis);
     });
     box.appendChild(retry);
+    if (state.retryMode) {
+      var back = el('button', 'btn btn--ghost', 'Back to the full quiz');
+      back.addEventListener('click', function () {
+        state.retryMode = false;
+        state.retryTerms = [];
+        state.analysis.quiz = CramKitEngine.buildQuiz(
+          state.analysis.definitions, state.analysis.keywords,
+          CramKitEngine.splitSentences($('notesInput').value), 8);
+        state.quizAnswers = {};
+        renderQuiz(state.analysis);
+      });
+      box.appendChild(back);
+    }
+  }
+
+  /* Shows "Retry my mistakes (N)" once any term is weak. N shrinks as
+     the student improves, because weakTerms only keeps terms still
+     answered wrong at least as often as right. */
+  function renderRetryButton() {
+    var box = $('retryBox');
+    if (!box) return;
+    box.innerHTML = '';
+    var a = currentAnalysis();
+    if (!a) return;
+    var weak = CramKitSRS.weakTerms(srs(),
+      a.definitions.map(function (d) { return d.term; }));
+    if (!weak.length) return;
+    var btn = el('button', 'btn btn--primary', 'Retry my mistakes (' + weak.length + ')');
+    btn.addEventListener('click', function () {
+      var weakDefs = state.analysis.definitions.filter(function (d) {
+        return weak.indexOf(d.term) !== -1;
+      });
+      state.retryMode = true;
+      state.retryTerms = weak;
+      /* Fresh quiz from only the weak items: new question types and
+         reshuffled distractors, via the existing generator. */
+      state.analysis.quiz = CramKitEngine.buildQuiz(
+        weakDefs, state.analysis.keywords,
+        CramKitEngine.splitSentences($('notesInput').value),
+        Math.min(8, weakDefs.length));
+      state.quizAnswers = {};
+      renderQuiz(state.analysis);
+      toast('Retrying ' + weakDefs.length + ' weak term' + (weakDefs.length === 1 ? '' : 's') + '.');
+    });
+    box.appendChild(btn);
+    box.appendChild(el('p', 'meta', 'Built from the terms you missed — it shrinks as you improve.'));
   }
 
   function answerQuestion(i, opt, btn, card, q) {
     if (state.quizAnswers[i] !== undefined) return;
     state.quizAnswers[i] = opt;
     var correct = opt === q.answer;
+    /* --- Record per-term accuracy for the adaptive retry quiz. --- */
+    if (q.term) {
+      CramKitSRS.recordAccuracy(srs(), q.term, correct);
+      saveSrs();
+    }
     btn.classList.add(correct ? 'correct' : 'wrong');
     var btns = card.querySelectorAll('.opt');
     btns.forEach(function (b) {
       b.disabled = true;
-      if (b.textContent === q.answer) b.classList.add('correct');
+      if (b.getAttribute('data-value') === q.answer) b.classList.add('correct');
     });
     var fb = $('fb-' + i);
     var expl = (q.explanation || '').replace(/^Correct\s*[—–-]\s*/i, '');
-    fb.textContent = ((correct ? 'Correct. ' : 'Not quite. ') + expl).replace(/\s+$/, '');
+    fb.innerHTML = mathHtml(((correct ? 'Correct. ' : 'Not quite. ') + expl).replace(/\s+$/, ''));
     fb.className = 'feedback ' + (correct ? 'good' : 'bad');
     updateScore();
   }
@@ -256,67 +435,164 @@
     });
     var s = $('quizScore');
     if (s) s.textContent = 'Score: ' + right + ' / ' + answered + ' answered (' + a.quiz.length + ' questions)';
+    if (answered === a.quiz.length) renderRetryButton();
+  }
+
+  /* --- SM-2 review session: recall, flip, grade Again/Hard/Good/Easy. --- */
+  function startReviewSession(all) {
+    var cards = deckCards();
+    var queue = all ? cards : CramKitSRS.dueQueue(cards, Date.now());
+    state.review = {
+      deckId: state.deckId,
+      queue: queue.map(function (c) { return c.term; }),
+      idx: 0,
+      graded: 0,
+      again: 0,
+      flipped: false,
+      done: false,
+      lastNext: ''
+    };
   }
 
   function renderCards(a) {
     var box = $('cardsView');
     box.innerHTML = '';
-    box.appendChild(el('h2', null, 'Flashcards'));
+    box.appendChild(el('h2', null, 'Review'));
     if (!a.definitions.length) {
       box.appendChild(el('p', 'meta', 'No definitions found to turn into flashcards yet.'));
       return;
     }
+    var cards = deckCards();
+    var now = Date.now();
+    var due = CramKitSRS.dueQueue(cards, now);
+    var leeches = cards.filter(function (c) { return CramKitSRS.isLeech(c.state); }).length;
+    var news = cards.filter(function (c) { return CramKitSRS.isNew(c.state); }).length;
+
+    var banner = el('p', 'due-banner',
+      'Due today: ' + due.length + ' card' + (due.length === 1 ? '' : 's') +
+      ' · ' + news + ' new' + (leeches ? ' · ' + leeches + ' leech' + (leeches === 1 ? '' : 'es') : ''));
+    box.appendChild(banner);
+
+    if (!state.review || state.review.deckId !== state.deckId) startReviewSession(false);
+    var session = state.review;
+
+    if (!due.length && !session.queue.length) {
+      box.appendChild(el('p', 'meta', 'All caught up. Nothing is due — come back tomorrow, or review the whole deck now.'));
+      var againBtn = el('button', 'btn btn--secondary', 'Review all ' + cards.length + ' cards');
+      againBtn.addEventListener('click', function () {
+        startReviewSession(true);
+        renderCards(currentAnalysis());
+      });
+      box.appendChild(againBtn);
+      updateReviewBadge();
+      return;
+    }
+    if (session.done) {
+      var done = el('p', 'meta', 'Session complete — ' + session.graded + ' reviewed' +
+        (session.again ? ', ' + session.again + ' marked Again' : '') + '.');
+      box.appendChild(done);
+      var more = el('button', 'btn btn--primary', 'Back to the cram sheet');
+      more.addEventListener('click', function () { switchTab('sheet'); });
+      box.appendChild(more);
+      updateReviewBadge();
+      return;
+    }
+
+    var term = session.queue[session.idx];
+    var def = a.definitions.filter(function (d) { return d.term === term; })[0];
+    if (!def) { /* card left the deck (AI switch): skip it */
+      session.idx++;
+      if (session.idx >= session.queue.length) session.done = true;
+      renderCards(a);
+      return;
+    }
+    var cardState = CramKitSRS.cardState(CramKitSRS.getDeck(srs(), state.deckId), term);
+
     var wrap = el('div', 'cardwrap');
     var card = el('div', 'flashcard');
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
     var front = el('div', 'face front');
     var back = el('div', 'face back');
+    /* One wrapper span per face: .face is a flex container, and flex
+       drops the whitespace between a text run and a math span, so
+       "form $ax^2$" would read as "formax²". A single child keeps the
+       text and the math in one inline formatting context. */
+    front.innerHTML = '<span class="face-text">' + mathHtml(def.term) + '</span>';
+    back.innerHTML = '<span class="face-text">' + mathHtml(def.definition) + '</span>';
     card.appendChild(front);
     card.appendChild(back);
-    card.addEventListener('click', function () {
-      state.cardFlipped = !state.cardFlipped;
-      card.classList.toggle('flipped', state.cardFlipped);
-    });
+    function flip() {
+      session.flipped = !session.flipped;
+      card.classList.toggle('flipped', session.flipped);
+      gradeRow.style.display = session.flipped ? 'flex' : 'none';
+      hint.textContent = session.flipped
+        ? 'How well did you remember it? Press 1–4 to grade.'
+        : 'Click the card to flip it, then grade yourself.';
+    }
+    card.addEventListener('click', flip);
     card.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        state.cardFlipped = !state.cardFlipped;
-        card.classList.toggle('flipped', state.cardFlipped);
-      }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); }
     });
     wrap.appendChild(card);
-    var nav = el('div', 'cardnav');
-    var prev = el('button', 'btn btn--secondary', 'Previous');
-    var count = el('span', 'cardcount');
-    var next = el('button', 'btn btn--secondary', 'Next');
-    prev.addEventListener('click', function () { stepCard(-1); });
-    next.addEventListener('click', function () { stepCard(1); });
-    nav.appendChild(prev); nav.appendChild(count); nav.appendChild(next);
     box.appendChild(wrap);
-    box.appendChild(nav);
-    box.appendChild(el('p', 'meta', 'Click the card to flip it.'));
 
-    function show() {
-      var d = a.definitions[state.cardIndex];
-      front.textContent = d.term;
-      back.textContent = d.definition;
-      count.textContent = (state.cardIndex + 1) + ' / ' + a.definitions.length;
-      card.setAttribute('aria-label', 'Flashcard ' + (state.cardIndex + 1) + ' of ' +
-        a.definitions.length + ': ' + d.term + '. Press Enter or Space to flip.');
-      state.cardFlipped = false;
-      card.classList.remove('flipped');
+    /* Badges: New / Leech / due status, plus the card's current interval. */
+    var badges = el('p', 'card-badges');
+    if (CramKitSRS.isNew(cardState)) badges.appendChild(el('span', 'badge-new', 'New'));
+    if (CramKitSRS.isLeech(cardState)) badges.appendChild(el('span', 'badge-leech', 'Leech — failed 3+ times'));
+    badges.appendChild(el('span', 'badge-due', CramKitSRS.dueLabel(cardState, now)));
+    if (!CramKitSRS.isNew(cardState)) {
+      badges.appendChild(el('span', 'badge-due', 'Interval ' + CramKitSRS.intervalLabel(cardState.interval) + ' · ease ' + cardState.ef.toFixed(2)));
     }
-    function stepCard(dir) {
-      state.cardIndex = (state.cardIndex + dir + a.definitions.length) % a.definitions.length;
-      show();
-    }
-    card.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); stepCard(-1); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); stepCard(1); }
+    box.appendChild(badges);
+
+    var gradeRow = el('div', 'grade-row');
+    gradeRow.style.display = 'none';
+    ['again', 'hard', 'good', 'easy'].forEach(function (g) {
+      var preview = CramKitSRS.grade(cardState, g, now);
+      var b = el('button', 'btn btn--sm grade-btn grade-' + g,
+        g.charAt(0).toUpperCase() + g.slice(1) + ' · ' + CramKitSRS.intervalLabel(preview.interval));
+      b.addEventListener('click', function () { gradeCurrentCard(g); });
+      gradeRow.appendChild(b);
     });
-    window.__cramkitStepCard = stepCard;
-    show();
+    box.appendChild(gradeRow);
+
+    var hint = el('p', 'meta', 'Click the card to flip it, then grade yourself.');
+    box.appendChild(hint);
+    var prog = el('p', 'meta', 'Reviewed ' + session.graded + ' of ' + session.queue.length +
+      (session.again ? ' · ' + session.again + ' Again' : '') +
+      (session.lastNext ? ' · ' + session.lastNext : ''));
+    prog.id = 'reviewProgress';
+    box.appendChild(prog);
+    updateReviewBadge();
+  }
+
+  function gradeCurrentCard(g) {
+    var session = state.review;
+    if (!session || session.done) return;
+    var term = session.queue[session.idx];
+    var deck = CramKitSRS.getDeck(srs(), state.deckId);
+    var before = CramKitSRS.cardState(deck, term);
+    var after = CramKitSRS.grade(before, g, Date.now());
+    deck.cards[term] = after;
+    saveSrs();
+    session.graded++;
+    if (g === 'again') session.again++;
+    session.lastNext = '"' + term + '" next review: ' + CramKitSRS.intervalLabel(after.interval);
+    session.idx++;
+    session.flipped = false;
+    if (session.idx >= session.queue.length) session.done = true;
+    renderCards(currentAnalysis());
+    remountMoment();
+  }
+
+  /* Due-count badge on the Review tab, so the queue is visible at a glance. */
+  function updateReviewBadge() {
+    var tab = $('tab-cards');
+    if (!tab) return;
+    var n = state.analysis ? dueCount() : 0;
+    tab.textContent = n > 0 ? 'Review · ' + n + ' due' : 'Review';
   }
 
   /* ---------- tabs ---------- */
@@ -482,6 +758,93 @@
     URL.revokeObjectURL(url);
   }
 
+  /* --- One-click Anki / Quizlet / JSON export (GenHacks build). --- */
+  function downloadFile(name, text, mime) {
+    var blob = new Blob([text], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+  function deckExportCards() {
+    /* [{ front, back, srs }] for the current deck, in sheet order. */
+    var a = currentAnalysis();
+    if (!a) return null;
+    var deck = state.deckId ? CramKitSRS.getDeck(srs(), state.deckId) : null;
+    return a.definitions.map(function (d) {
+      return {
+        front: d.term,
+        back: d.definition,
+        srs: deck ? CramKitSRS.cardState(deck, d.term) : CramKitSRS.blankCard()
+      };
+    });
+  }
+  function exportAnki() {
+    var cards = deckExportCards();
+    if (!cards || !cards.length) { toast('Nothing to export yet — generate a cram sheet first.'); return; }
+    downloadFile('cramkit-anki.txt', CramKitSRS.toAnkiTsv(cards), 'text/plain');
+    toast('Anki file downloaded. In Anki: File → Import, pick the .txt file.');
+  }
+  function exportQuizlet() {
+    var cards = deckExportCards();
+    if (!cards || !cards.length) { toast('Nothing to export yet — generate a cram sheet first.'); return; }
+    downloadFile('cramkit-quizlet.csv', CramKitSRS.toQuizletCsv(cards), 'text/csv');
+    toast('Quizlet file downloaded. In Quizlet: Create set → Import, paste the .csv.');
+  }
+  function exportJson() {
+    var cards = deckExportCards();
+    if (!cards || !cards.length) { toast('Nothing to export yet — generate a cram sheet first.'); return; }
+    downloadFile('cramkit-deck.json', CramKitSRS.toJson({
+      id: state.deckId || 'deck',
+      title: state.sampleId ? 'CramKit deck — ' + state.sampleId : 'CramKit deck',
+      cards: cards
+    }), 'application/json');
+    toast('Deck JSON downloaded, with review history included.');
+  }
+  function importJsonFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var imported;
+      try {
+        imported = CramKitSRS.parseJsonImport(String(reader.result || ''));
+      } catch (err) {
+        toast('Could not import that file: ' + err.message);
+        return;
+      }
+      /* Restore the deck as a fresh analysis so sheet, quiz and review
+         all work from it; its SM-2 history comes along. */
+      var defs = imported.cards.map(function (c) { return { term: c.front, definition: c.back }; });
+      state.analysis = {
+        wordCount: 0,
+        sentenceCount: 0,
+        keywords: defs.map(function (d) { return { term: d.term, count: 0 }; }),
+        concepts: defs.map(function (d) { return { term: d.term, count: 0, example: '' }; }),
+        definitions: defs,
+        formulas: [],
+        summary: [],
+        quiz: CramKitEngine.buildQuiz(defs, defs.map(function (d) { return { term: d.term, count: 0 }; }), [], 8)
+      };
+      state.aiAnalysis = null;
+      state.aiMode = 'offline';
+      state.quizAnswers = {};
+      state.sampleId = null;
+      state.deckId = 'imported:' + imported.id;
+      state.review = null;
+      state.retryMode = false;
+      var deck = CramKitSRS.getDeck(srs(), state.deckId);
+      imported.cards.forEach(function (c) { deck.cards[c.front] = c.srs; });
+      deck.seeded = true;
+      saveSrs();
+      $('notesInput').value = defs.map(function (d) { return d.term + ' is ' + d.definition; }).join('\n');
+      renderAll();
+      switchTab('cards');
+      toast('Imported ' + defs.length + ' cards with their review history.');
+    };
+    reader.readAsText(file);
+  }
+
   /* ---------- wire up ---------- */
   document.addEventListener('DOMContentLoaded', function () {
     $('generateBtn').addEventListener('click', generate);
@@ -529,6 +892,14 @@
       var t = e.target;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (!state.analysis) return;
+      /* --- In a flipped review card, 1–4 grade Again/Hard/Good/Easy. --- */
+      if (state.review && state.review.flipped && !state.review.done &&
+          $('cardsView').style.display !== 'none' &&
+          ['1', '2', '3', '4'].indexOf(e.key) !== -1) {
+        e.preventDefault();
+        gradeCurrentCard(CramKitSRS.GRADE_ORDER[+e.key - 1]);
+        return;
+      }
       if (e.key === '1') switchTab('sheet');
       else if (e.key === '2') switchTab('quiz');
       else if (e.key === '3') switchTab('cards');
@@ -543,10 +914,37 @@
       $('resultsBody').style.display = 'none';
       $('emptyState').style.display = 'block';
       state.analysis = null;
+      state.sampleId = null;
+      state.deckId = null;
+      state.review = null;
+      updateReviewBadge();
     });
     $('fileInput').addEventListener('change', function (e) {
       var f = e.target.files[0];
       if (!f) return;
+      var name = (f.name || '').toLowerCase();
+      /* .docx: extract the text in the browser, then land it in the
+         notes box exactly like a .txt upload does. */
+      if (name.endsWith('.docx') ||
+          f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+        var input = e.target;
+        f.arrayBuffer().then(function (buf) {
+          return CramKitDocx.extractText(buf);
+        }).then(function (text) {
+          $('notesInput').value = text.slice(0, 60000);
+          wordStats($('notesInput').value);
+          toast('Loaded ' + f.name);
+        }).catch(function (err) {
+          try { console.error('CramKit .docx read failed:', err); } catch (e2) { /* ignore */ }
+          toast('Could not read that .docx file. Try a .txt or .md file instead.');
+        }).finally(function () { input.value = ''; });
+        return;
+      }
+      if (name.endsWith('.doc')) {
+        toast('That .doc file is the old Word format — please save it as .docx and try again.');
+        e.target.value = '';
+        return;
+      }
       var reader = new FileReader();
       reader.onload = function () {
         $('notesInput').value = String(reader.result || '').slice(0, 60000);
@@ -556,6 +954,25 @@
       reader.readAsText(f);
     });
     $('downloadBtn').addEventListener('click', downloadMd);
+    /* --- Export to Anki / Quizlet / JSON, and JSON re-import. --- */
+    $('ankiBtn').addEventListener('click', exportAnki);
+    $('quizletBtn').addEventListener('click', exportQuizlet);
+    $('jsonBtn').addEventListener('click', exportJson);
+    $('importInput').addEventListener('change', function (e) {
+      var f = e.target.files[0];
+      if (f) importJsonFile(f);
+      e.target.value = '';
+    });
+    /* --- Exam date: one input, persisted; re-renders the plan. --- */
+    var examInput = $('examDate');
+    examInput.value = getExamDate();
+    examInput.addEventListener('change', function () {
+      setExamDate(examInput.value);
+      if (state.analysis) renderAll();
+      toast(examInput.value
+        ? 'Exam set for ' + examInput.value + '. Your plan is on the cram sheet.'
+        : 'Exam date cleared.');
+    });
     $('copyBtn').addEventListener('click', function () {
       var a = currentAnalysis();
       if (!a) return;
@@ -625,6 +1042,7 @@
   function loadSample(id) {
     var s = CramKitSamples.find(function (x) { return x.id === id; });
     if (!s) return;
+    state.sampleId = id;
     $('notesInput').value = s.text;
     wordStats(s.text);
     generate();

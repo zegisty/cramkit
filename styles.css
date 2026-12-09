@@ -348,6 +348,9 @@ ul.checklist li input { margin-right: 0; flex: none; width: 18px; height: 18px; 
   transform: rotateY(180deg); font-family: var(--font-text);
   font-weight: 400; font-size: 17px;
 }
+/* One child per face (see app.js): the text and the math stay in a
+   single inline formatting context, so spaces survive the flex face. */
+.flashcard .face-text { display: block; }
 .cardnav { display: flex; gap: 12px; align-items: center; justify-content: center; }
 .cardcount {
   min-width: 72px; text-align: center; color: var(--p-inv-muted);
@@ -443,3 +446,166 @@ ul.checklist li input { margin-right: 0; flex: none; width: 18px; height: 18px; 
   *, *::before, *::after { transition: none !important; animation: none !important; }
   html { scroll-behavior: auto; }
 }
+
+/* ---------- GenHacks build: exam date, review, exports, plan ---------- */
+
+/* Exam date input, on the dark workbench panel. */
+.exam-row { align-items: center; }
+.exam-label {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 500; color: var(--p-ink);
+}
+.exam-label input[type="date"] {
+  background: var(--p-bg); color: var(--p-ink);
+  border: 1px solid var(--p-line-strong); border-radius: var(--r-md);
+  padding: 10px 12px; font-family: var(--font-text); font-size: 16px;
+  color-scheme: dark;
+}
+.exam-label input[type="date"]:focus { outline: 2px solid var(--p-accent); outline-offset: 1px; }
+
+/* Countdown line on the paper sheet: the highlighter carries it. */
+.countdown {
+  display: inline-block; margin: 0 0 24px; padding: 4px 10px;
+  background: var(--p-accent); color: var(--p-action-ink);
+  font-family: var(--font-mono); font-size: 14px; font-weight: 500;
+  border-radius: 4px; font-variant-numeric: tabular-nums;
+}
+
+/* Day-by-day study plan, chapter 06 of the sheet. */
+ul.plan-list { list-style: none; padding: 0; }
+ul.plan-list li { margin-bottom: 8px; }
+ul.plan-list label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+ul.plan-list li input { flex: none; width: 18px; height: 18px; accent-color: var(--p-inv-ink); }
+.plan-date { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.plan-row--exam { color: var(--p-inv-muted); }
+
+/* Review session: due banner, badges, grading buttons. */
+.due-banner {
+  font-family: var(--font-mono); font-size: 14px; font-weight: 500;
+  color: var(--p-inv-ink); margin: 0 0 16px; font-variant-numeric: tabular-nums;
+}
+.card-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.card-badges span {
+  border: 1px solid var(--p-inv-line-strong); border-radius: 6px; padding: 4px 10px;
+  font-size: 13px; font-family: var(--font-mono);
+}
+.badge-new { background: var(--p-accent); border-color: transparent; color: var(--p-action-ink); }
+.badge-leech { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.badge-due { color: var(--p-inv-muted); }
+.grade-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+.grade-btn { flex: 1 1 auto; }
+.grade-again { border-color: var(--bad); color: var(--bad); }
+.grade-easy { border-color: var(--good); color: var(--good); }
+
+/* Retry-my-mistakes box in the quiz view. */
+.retry-box { margin: 24px 0; }
+.retry-box .meta { margin: 8px 0 0; }
+
+/* Import label that reads as a button in the export bar. */
+.filebtn--inline { cursor: pointer; }
+
+/* ---------- math: typeset $...$ / $$...$$ (math.js, hand-rolled) ----------
+   Plain HTML/CSS, system serif for the math face, so it works offline
+   with no fonts to ship. Inherits currentColor, so it reads on the
+   paper ground and anywhere else it lands. */
+.mx { font-family: Georgia, 'Times New Roman', serif; }
+.mx-display {
+  display: block; text-align: center; margin: 12px 0;
+  font-size: 1.12em; line-height: 1.5;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.mx-var { font-style: italic; }
+.mx-num, .mx-ord, .mx-sym, .mx-punct, .mx-open, .mx-close, .mx-text { font-style: normal; }
+.mx-bin { margin: 0 .18em; }
+.mx-rel { margin: 0 .2em; }
+.mx-fn { font-style: normal; margin-right: .12em; }
+.mx-mono { font-family: var(--font-mono); font-style: normal; }
+.mx-bold { font-weight: 700; font-style: normal; }
+.mx-sp { display: inline-block; }
+.mx-prime { font-size: .8em; }
+
+/* Fractions: numerator over a rule over the denominator. */
+.mx-frac {
+  display: inline-flex; flex-direction: column; align-items: center;
+  vertical-align: middle; font-size: .86em; line-height: 1.25;
+}
+.mx-frac--display { font-size: 1em; }
+.mx-frac-num, .mx-frac-den { padding: 0 .2em; text-align: center; }
+.mx-frac-den { border-top: 1px solid currentColor; }
+.mx-frac-den--plain { border-top: 0; }
+.mx-binom { display: inline-flex; align-items: center; vertical-align: middle; }
+
+/* Roots: radical sign with an overline on the radicand. */
+.mx-sqrt { display: inline-flex; align-items: flex-start; vertical-align: middle; }
+.mx-root-index { font-size: .62em; margin-right: .05em; }
+.mx-rad { font-size: 1.05em; line-height: 1; }
+.mx-radicand { border-top: 1px solid currentColor; padding: 0 .15em; }
+
+/* Scripts: the sup/sub column sits centred on the base. */
+.mx-scripted { display: inline-flex; align-items: center; }
+.mx-supsub {
+  display: inline-flex; flex-direction: column; justify-content: space-between;
+  height: 1.5em; margin-left: .04em; font-size: .68em; line-height: 1.05;
+}
+.mx-supsub--sup { justify-content: flex-start; }
+.mx-supsub--sub { justify-content: flex-end; }
+.mx-sup, .mx-sub { display: block; }
+
+/* Big operators and limit-style functions in display mode. */
+.mx-bigop { font-size: 1.3em; line-height: 1; }
+.mx-bigop-d { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.1; }
+.mx-lim { font-size: .68em; line-height: 1.15; }
+.mx-limfunc { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.1; }
+
+/* Delimiters: sized to the content they wrap. */
+.mx-delimwrap { display: inline-flex; align-items: center; }
+.mx-delim { line-height: 1; }
+
+/* Matrices and aligned rows: a grid, with CSS brackets. */
+.mx-matrix { display: inline-flex; align-items: center; gap: .18em; vertical-align: middle; }
+.mx-matrix--small { font-size: .85em; }
+.mx-grid {
+  display: inline-grid; column-gap: .7em; row-gap: .15em;
+  align-items: center; justify-items: center;
+}
+.mx-cell { text-align: center; line-height: 1.35; }
+.mx-cell--center { justify-self: center; }
+.mx-bracket { display: inline-block; align-self: stretch; width: .3em; }
+.mx-bracket--left { border-left: 2px solid currentColor; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.mx-bracket--right { border-right: 2px solid currentColor; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+.mx-bracket--round.mx-bracket--left { border-radius: .5em 0 0 .5em; }
+.mx-bracket--round.mx-bracket--right { border-radius: 0 .5em .5em 0; }
+.mx-bracket--square.mx-bracket--left, .mx-bracket--square.mx-bracket--right { border-radius: 2px; }
+.mx-bracket--bar { width: 0; border-left: 2px solid currentColor; border-top: 0; border-bottom: 0; }
+
+/* Cases: a brace and stacked rows. */
+.mx-cases { display: inline-flex; align-items: center; gap: .15em; vertical-align: middle; }
+.mx-cases-brace { font-size: 1.9em; line-height: 1; }
+.mx-cases-rows { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .15em; }
+.mx-cases-row { display: flex; gap: .8em; align-items: baseline; }
+.mx-cell-gap { width: .8em; }
+
+/* Accents, over/under braces, arrows with labels. */
+.mx-accent { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.mx-accent-glyph { font-size: .7em; line-height: 1; }
+.mx-overbrace, .mx-underbrace { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.mx-wide-glyph { font-size: .8em; line-height: 1; }
+.mx-over { border-top: 1px solid currentColor; }
+.mx-under { border-bottom: 1px solid currentColor; }
+.mx-boxed { border: 1px solid currentColor; border-radius: 4px; padding: 2px 6px; }
+.mx-cancel { text-decoration: line-through; }
+.mx-phantom { visibility: hidden; }
+.mx-xarrow { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; vertical-align: middle; }
+.mx-xarrow-label { font-size: .68em; line-height: 1.1; }
+.mx-xarrow-glyph { font-size: 1.1em; line-height: 1; }
+
+/* A formula that contains math: the same paper surface as <pre>,
+   but normal wrapping so the typeset math can sit in it. */
+div.formula--math {
+  background: var(--p-inv-surface); border: 1px solid var(--p-inv-line);
+  border-radius: var(--r-md); padding: 12px 16px; overflow-x: auto;
+  margin: 8px 0; color: var(--p-inv-ink); white-space: normal;
+}
+div.formula--math .mx-display { margin: 4px 0; }
+/* Inside a quiz option, a display span stays inline. */
+.opt .mx-display { display: inline; font-size: 1em; margin: 0; }

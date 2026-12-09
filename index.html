@@ -59,8 +59,14 @@
           <label class="input-label" for="notesInput">Your course material</label>
           <textarea id="notesInput" rows="5" placeholder="Paste your lecture notes, textbook chapter, or revision notes here…
 
-Tip: definitions written as “Photosynthesis is the process by which…” and formulas with = work best."></textarea>
+Tip: definitions written as “Photosynthesis is the process by which…” and formulas with = work best. Math written as $E = mc^2$ (or $$...$$ for a display line) is typeset on the sheet."></textarea>
           <p id="wordCount" class="meta">0 words</p>
+          <div class="row exam-row">
+            <label class="exam-label" for="examDate">My exam is on
+              <input type="date" id="examDate">
+            </label>
+            <span class="meta">Set a date and the sheet becomes a day-by-day plan.</span>
+          </div>
           <div class="row">
             <button id="enhanceBtn" class="btn btn--secondary" type="button">Enhance with AI</button>
           </div>
@@ -69,8 +75,8 @@ Tip: definitions written as “Photosynthesis is the process by which…” and 
             <button id="sampleBio" class="btn btn--ghost" type="button">Try sample: Photosynthesis</button>
           </div>
           <div class="row small">
-            <label class="filebtn">Upload .txt / .md
-              <input type="file" id="fileInput" accept=".txt,.md,text/plain,text/markdown" hidden>
+            <label class="filebtn">Upload .txt / .md / .docx
+              <input type="file" id="fileInput" accept=".txt,.md,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
             </label>
             <button id="clearBtn" class="btn btn--ghost" type="button">Clear notes</button>
           </div>
@@ -129,13 +135,19 @@ Tip: definitions written as “Photosynthesis is the process by which…” and 
         <div class="tabs" role="tablist" aria-label="Study views">
           <button id="tab-sheet" class="tab" role="tab" aria-selected="true" aria-controls="sheetView" type="button">Cram Sheet</button>
           <button id="tab-quiz" class="tab" role="tab" aria-selected="false" aria-controls="quizView" type="button">Practice Quiz</button>
-          <button id="tab-cards" class="tab" role="tab" aria-selected="false" aria-controls="cardsView" type="button">Flashcards</button>
+          <button id="tab-cards" class="tab" role="tab" aria-selected="false" aria-controls="cardsView" type="button">Review</button>
         </div>
 
         <div id="exportBar" class="row" style="display:none">
           <button id="downloadBtn" class="btn btn--secondary btn--sm" type="button">Download .md</button>
           <button id="copyBtn" class="btn btn--secondary btn--sm" type="button">Copy</button>
           <button id="printBtn" class="btn btn--secondary btn--sm" type="button">Print</button>
+          <button id="ankiBtn" class="btn btn--secondary btn--sm" type="button">Export to Anki (.txt)</button>
+          <button id="quizletBtn" class="btn btn--secondary btn--sm" type="button">Export to Quizlet (.csv)</button>
+          <button id="jsonBtn" class="btn btn--secondary btn--sm" type="button">Export deck (.json)</button>
+          <label class="btn btn--ghost btn--sm filebtn--inline">Import deck (.json)
+            <input type="file" id="importInput" accept=".json,application/json" hidden>
+          </label>
           <button id="offlineBtn" class="btn btn--ghost btn--sm" type="button">Back to offline version</button>
           <button id="aiToggle" class="btn btn--ghost btn--sm" type="button">Toggle AI version</button>
         </div>
@@ -172,9 +184,9 @@ Tip: definitions written as “Photosynthesis is the process by which…” and 
       <div class="footer-col" id="shortcuts">
         <p class="footer-head">Shortcuts</p>
         <ul>
-          <li><span class="key">1</span> <span class="key">2</span> <span class="key">3</span> switch between sheet, quiz and cards</li>
-          <li><span class="key">Space</span> flip the flashcard</li>
-          <li><span class="key">←</span> <span class="key">→</span> move between flashcards</li>
+          <li><span class="key">1</span> <span class="key">2</span> <span class="key">3</span> switch between sheet, quiz and review</li>
+          <li><span class="key">Space</span> flip the review card</li>
+          <li><span class="key">1</span>–<span class="key">4</span> grade a flipped card: Again, Hard, Good, Easy</li>
         </ul>
       </div>
     </div>
@@ -191,6 +203,10 @@ Tip: definitions written as “Photosynthesis is the process by which…” and 
 
 <script src="engine.js"></script>
 <script src="samples.js"></script>
+<script src="srs.js"></script>
+<script src="plan.js"></script>
+<script src="math.js"></script>
+<script src="docx.js"></script>
 <script src="app.js"></script>
 <script type="module" src="assets/motion/motion.js"></script>
 <script type="module" src="assets/moments/moments.js"></script>
